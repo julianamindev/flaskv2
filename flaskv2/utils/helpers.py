@@ -293,7 +293,7 @@ def plan_artifacts(app_name: str, stream: str, build_version: str, *, suffix_pre
       MIG -> MIG_scripts.jar, Install-LMMIG.jar
       HCM -> Install-LMHCM.jar
       IEFin -> Install-LMIEFIN.jar
-      Landmark -> LANDMARK.jar, grid-installer.jar, mt_dependencies.txt
+      Landmark -> LANDMARK.jar, grid-installer.jar, mt_dependencies.txt, CLOUD.jar
     Metadata:
       - Install-LMMIG/HCM/IEFIN: {'version': <build>}
       - grid-installer.jar: {'version': <grid_version from pom.properties>}
@@ -351,6 +351,12 @@ def plan_artifacts(app_name: str, stream: str, build_version: str, *, suffix_pre
             "source_url": f"{any_base}/LANDMARK.jar",
             "bucket": bucket,
             "key": f"{s3_dir}LANDMARK.jar",
+            "metadata": {"version": build_version},
+        })
+        plan.append({
+            "source_url": f"{any_base}/CLOUD.jar",
+            "bucket": bucket,
+            "key": f"{s3_dir}CLOUD.jar",
             "metadata": {"version": build_version},
         })
         grid_ver = _get_grid_installer_version_any(any_base)
