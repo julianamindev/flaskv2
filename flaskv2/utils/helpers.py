@@ -254,6 +254,35 @@ def _get_grid_installer_version_any(any_base: str) -> str | None:
         current_app.logger.exception("grid pom.properties fetch failed: %s", url)
     return None
 
+def _get_mtdependencies_versions(any_base: str) -> tuple[str, str] | None:
+    """
+    any_base like: https://.../Landmark/<stream>/<build>/Any
+    Fetch the JAVA_VERSION and JBOSS_VERSION in mt_dependencies.txt
+    """
+    url = (
+        any_base.rstrip("/")
+        + "/mt_dependencies.txt"
+    )
+    try:
+        r = _uploader_session.get(url, timeout=30)
+        r.raise_for_status()
+        
+        java_version = None
+        wildfly_version = None
+
+        for line in r.text.splitlines():
+            if line.startswith("JAVA_VERSION="):
+                java_version = line.split("=", 1)[1]
+            elif line.startswith("JBOSS_VERSION="):
+                wildfly_version = line.split("=", 1)[1]
+        
+        return java_version, wildfly_version
+    
+    except Exception:
+        current_app.logger.exception("grid pom.properties fetch failed: %s", url)
+    return None
+
+
 def _stream_to_s3_from_url(url: str, bucket: str, key: str, *, metadata: dict | None = None):
     """
     Stream the LARS artifact directly to S3 (no temp files).
@@ -366,14 +395,53 @@ def plan_artifacts(app_name: str, stream: str, build_version: str, *, suffix_pre
             "key": f"{s3_dir}grid-installer.jar",
             "metadata": ({"version": grid_ver} if grid_ver else None),
         })
+        java_version, wildfly_version = _get_mtdependencies_versions(any_base)
+        
+        java_installer_url = f"amazon-corretto/{java_version}/Linux64"
+        wildfly_installer_url = f"redhat-wildfly/{wildfly_version}/Java"
+
+        java_csv_data = _fetch_csv_text(java_installer_url)
+        wildfly_csv_data = _fetch_csv_text(wildfly_installer_url)
+
+        java_installer_filename = _extract_first_name_value(java_csv_data)
+        wildfly_installer_filename = _extract_first_name_value(wildfly_csv_data)
+
         plan.append({
             "source_url": f"{any_base}/mt_dependencies.txt",
             "bucket": bucket,
             "key": f"{s3_dir}mt_dependencies.txt",
             "metadata": None,
         })
-
+        if java_installer_filename:
+            plan.append({
+                "source_url": f"{base_landmark}/{java_installer_url}/{java_installer_filename}",
+                "bucket": bucket,
+                "key": f"{s3_dir}{java_installer_filename}",
+                "metadata": ({"version": java_version} if java_version else None),
+            })
+        if wildfly_installer_filename:
+            plan.append({
+                "source_url": f"{base_landmark}/{wildfly_installer_url}/{wildfly_installer_filename}",
+                "bucket": bucket,
+                "key": f"{s3_dir}{wildfly_installer_filename}",
+                "metadata": ({"version": wildfly_version} if wildfly_version else None),
+            })
     return plan
+
+def _extract_first_name_value(csv_text: str) -> str | None:
+    """
+    Extracts the 'Name' value from the first data row of a CSV string.
+    Returns None if no valid data is found.
+
+    This is applicable only for fetching java and wildfly installers from LARS.
+    """
+    lines = csv_text.strip().splitlines()
+    if len(lines) < 2:
+        return None  # no data rows
+
+    reader = csv.DictReader(io.StringIO(csv_text))
+    first_row = next(reader, None)
+    return first_row["Name"] if first_row and "Name" in first_row else None
 
 
 def upload_plan(plan: list[dict]) -> list[dict]:
