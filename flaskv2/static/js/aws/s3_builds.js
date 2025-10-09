@@ -26,6 +26,7 @@ let injectModal;
     'Install-LMIEFIN.jar',
     'Install-LMHCM.jar',
     'LANDMARK.jar',
+    'CLOUD.jar',
     'grid-installer.jar',
   ]);
 
